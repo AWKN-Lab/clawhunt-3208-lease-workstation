@@ -1,0 +1,79 @@
+overlap.py sha256 before: 937f031eb0285650bf499e739b4c1e3f465e4e7189bd133bd20ae9d5060a4ccb
+=== PHASE A: 原代码全量 pytest ===
+...................                                                      [100%]
+19 passed in 33.62s
+PHASE A exit=0
+=== PHASE B: 变异（摘掉 before_flush 监听器注册）跑 test_ac1_overlap.py ===
+FFF....                                                                  [100%]
+=================================== FAILURES ===================================
+________________________ test_same_day_overlap_rejected ________________________
+
+session = <sqlalchemy.orm.session.Session object at 0x77cba77b18e0>
+lease = <src.models.Lease object at 0x77cba78544d0>
+
+    def test_same_day_overlap_rejected(session, lease):
+        # 已有 2026 全年占位；第二份 2026-06-30..2026-12-31 与之共享 06-30 当天。
+        session.add(make_link(lease, start=date(2026, 1, 1), end=date(2026, 12, 31)))
+        session.commit()
+        other = make_lease(company_id=COMPANY_B)
+        session.add(other)
+        session.commit()
+        session.add(
+            make_link(other, start=date(2026, 6, 30), end=date(2026, 12, 31))
+        )
+>       with pytest.raises(OverlapError):
+E       Failed: DID NOT RAISE OverlapError
+
+tests/test_ac1_overlap.py:38: Failed
+_______________________ test_contained_overlap_rejected ________________________
+
+session = <sqlalchemy.orm.session.Session object at 0x77cba77b1880>
+lease = <src.models.Lease object at 0x77cba7501610>
+
+    def test_contained_overlap_rejected(session, lease):
+        # 第二份完全落在第一份的时段内。
+        session.add(make_link(lease, start=date(2026, 1, 1), end=date(2026, 12, 31)))
+        session.commit()
+        other = make_lease(company_id=COMPANY_B)
+        session.add(other)
+        session.commit()
+        session.add(
+            make_link(other, start=date(2026, 3, 1), end=date(2026, 3, 31))
+        )
+>       with pytest.raises(OverlapError):
+E       Failed: DID NOT RAISE OverlapError
+
+tests/test_ac1_overlap.py:53: Failed
+_______________________ test_enclosing_overlap_rejected ________________________
+
+session = <sqlalchemy.orm.session.Session object at 0x77cba7502720>
+lease = <src.models.Lease object at 0x77cba75402f0>
+
+    def test_enclosing_overlap_rejected(session, lease):
+        # 第二份完全包住第一份的时段。
+        session.add(make_link(lease, start=date(2026, 3, 1), end=date(2026, 3, 31)))
+        session.commit()
+        other = make_lease(company_id=COMPANY_B)
+        session.add(other)
+        session.commit()
+        session.add(
+            make_link(other, start=date(2026, 1, 1), end=date(2026, 12, 31))
+        )
+>       with pytest.raises(OverlapError):
+E       Failed: DID NOT RAISE OverlapError
+
+tests/test_ac1_overlap.py:68: Failed
+=========================== short test summary info ============================
+FAILED tests/test_ac1_overlap.py::test_same_day_overlap_rejected - Failed: DI...
+FAILED tests/test_ac1_overlap.py::test_contained_overlap_rejected - Failed: D...
+FAILED tests/test_ac1_overlap.py::test_enclosing_overlap_rejected - Failed: D...
+3 failed, 4 passed in 13.86s
+PHASE B exit=1
+overlap.py sha256 after: 937f031eb0285650bf499e739b4c1e3f465e4e7189bd133bd20ae9d5060a4ccb
+overlap.py unchanged: True
+target assertion failed (DID NOT RAISE in output): True
+=== PHASE C: 恢复原代码，全量 pytest ===
+...................                                                      [100%]
+19 passed in 33.74s
+PHASE C exit=0
+MUTATION CHECK: PASS

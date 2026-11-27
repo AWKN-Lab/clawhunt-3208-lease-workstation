@@ -1,0 +1,110 @@
+$ alembic upgrade head (exit=0)
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001, create lease + lease_workstation
+$ alembic current (exit=0)
+0001 (head)
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+$ alembic check (exit=0)
+No new upgrade operations detected.
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.schemas
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.tables
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.types
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.constraints
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.defaults
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.comments
+$ alembic downgrade -1 (exit=0)
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running downgrade 0001 -> , create lease + lease_workstation
+$ alembic upgrade head (exit=0)
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001, create lease + lease_workstation
+$ alembic check (exit=0)
+No new upgrade operations detected.
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.schemas
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.tables
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.types
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.constraints
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.defaults
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.comments
+=== 离线 PostgreSQL 渲染（不连接数据库）===
+$ alembic upgrade head --sql (exit=0)
+BEGIN;
+
+CREATE TABLE alembic_version (
+    version_num VARCHAR(32) NOT NULL, 
+    CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)
+);
+
+-- Running upgrade  -> 0001
+
+CREATE TABLE lease (
+    id UUID NOT NULL, 
+    org_id UUID NOT NULL, 
+    site_id UUID NOT NULL, 
+    company_id UUID NOT NULL, 
+    contract_id UUID, 
+    start_date DATE NOT NULL, 
+    end_date DATE NOT NULL, 
+    monthly_rent_cents INTEGER NOT NULL, 
+    deposit_cents INTEGER NOT NULL, 
+    rent_free_days INTEGER NOT NULL, 
+    renewal_intent BOOLEAN NOT NULL, 
+    status VARCHAR(32) NOT NULL, 
+    vacated_date DATE, 
+    vacate_reason_code VARCHAR(64), 
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    created_by VARCHAR(64) NOT NULL, 
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    deleted_at TIMESTAMP WITH TIME ZONE, 
+    CONSTRAINT pk_lease PRIMARY KEY (id), 
+    CONSTRAINT ck_lease_ck_lease_status_values CHECK (status IN ('pending', 'active', 'expiring', 'renewed', 'terminated')), 
+    CONSTRAINT ck_lease_ck_lease_dates CHECK (end_date >= start_date), 
+    CONSTRAINT ck_lease_ck_lease_amounts CHECK (monthly_rent_cents >= 0 AND deposit_cents >= 0), 
+    CONSTRAINT ck_lease_ck_lease_rent_free_days CHECK (rent_free_days >= 0)
+);
+
+CREATE TABLE lease_workstation (
+    id UUID NOT NULL, 
+    org_id UUID NOT NULL, 
+    site_id UUID NOT NULL, 
+    lease_id UUID NOT NULL, 
+    workstation_id UUID NOT NULL, 
+    start_date DATE NOT NULL, 
+    end_date DATE NOT NULL, 
+    is_effective BOOLEAN NOT NULL, 
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    created_by VARCHAR(64) NOT NULL, 
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    deleted_at TIMESTAMP WITH TIME ZONE, 
+    CONSTRAINT pk_lease_workstation PRIMARY KEY (id), 
+    CONSTRAINT ck_lease_workstation_ck_link_dates CHECK (end_date >= start_date), 
+    CONSTRAINT fk_lease_workstation_lease_id_lease FOREIGN KEY(lease_id) REFERENCES lease (id)
+);
+
+CREATE INDEX ix_lease_workstation_workstation_period ON lease_workstation (workstation_id, start_date, end_date);
+
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+ALTER TABLE lease_workstation ADD CONSTRAINT excl_workstation_period EXCLUDE USING gist (workstation_id WITH =, daterange(start_date, end_date, '[]') WITH &&) WHERE (is_effective AND deleted_at IS NULL);
+
+INSERT INTO alembic_version (version_num) VALUES ('0001') RETURNING alembic_version.version_num;
+
+COMMIT;
+
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Generating static SQL
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001, create lease + lease_workstation
+PG SQL contains: EXCLUDE USING gist
+PG SQL contains: btree_gist
+PG SQL contains: excl_workstation_period
+PG SQL contains: daterange(start_date, end_date, '[]')
+ALEMBIC VERIFY: PASS
